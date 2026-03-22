@@ -6,8 +6,8 @@ import React, { useEffect, useState } from 'react';
 import { View, FlatList, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { getPostComments } from '../../database/commentRepository';
-import type { CommentWithUser } from '../../types';
+import { getPostComments, createComment } from '../../database/commentRepository';
+import type { Comment, CommentWithUser } from '../../types';
 import { useAuthStore } from '../../store/authStore';
 import { Avatar, LoadingSpinner, EmptyState } from '../../components/UI';
 
@@ -16,11 +16,45 @@ const CommentsScreen = ({ route, navigation }: any) => {
   const [comments, setComments] = useState<CommentWithUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [commentText, setCommentText] = useState('');
+  const [isPosting, setIsPosting] = useState(false);
   const user = useAuthStore((state) => state.user);
 
   useEffect(() => {
     loadComments();
   }, [postId]);
+
+  const handlePostComment = async () => {
+    if (!commentText.trim() || !user || isPosting) return;
+
+    const newComment: Comment = {
+      id: String(Date.now()),
+      postId,
+      userId: user.id,
+      text: commentText.trim(),
+      likesCount: 0,
+      repliesCount: 0,
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+
+    setIsPosting(true);
+    try {
+      await createComment(newComment);
+      setCommentText('');
+      // Add the new comment to the top of the list immediately,
+      // without waiting for a full reload from the database.
+      const commentWithUser: CommentWithUser = {
+        ...newComment,
+        user,
+        isLiked: false,
+      };
+      setComments(prev => [commentWithUser, ...prev]);
+    } catch (err) {
+      console.error('Error posting comment:', err);
+    } finally {
+      setIsPosting(false);
+    }
+  };
 
   const loadComments = async () => {
     if (!user) return;
@@ -89,8 +123,13 @@ const CommentsScreen = ({ route, navigation }: any) => {
             multiline
           />
         </View>
-        <TouchableOpacity>
-          <Text style={styles.postBtn}>Publicar</Text>
+        <TouchableOpacity
+          onPress={handlePostComment}
+          disabled={!commentText.trim() || isPosting}
+        >
+          <Text style={[styles.postBtn, (!commentText.trim() || isPosting) && { opacity: 0.4 }]}>
+            {isPosting ? 'Publicando...' : 'Publicar'}
+          </Text>
         </TouchableOpacity>
       </View>
     </SafeAreaView>
