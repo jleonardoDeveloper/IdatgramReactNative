@@ -7,7 +7,9 @@ import { View, Image, ScrollView, TextInput, TouchableOpacity, Text, Dimensions,
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { createPost } from '../../database/postRepository';
+import { updateUserPostsCount } from '../../database/userRepository';
 import { useAuthStore } from '../../store/authStore';
+import { usePostsStore } from '../../store/postsStore';
 import { LoadingSpinner } from '../../components/UI';
 
 const { width } = Dimensions.get('window');
@@ -35,7 +37,13 @@ const EditPhotoScreen = ({ route, navigation }: any) => {
         updatedAt: Date.now(),
       };
       await createPost(post);
-      navigation.getParent()?.getParent()?.navigate('Home');
+      // Increment the user's post counter in the database.
+      await updateUserPostsCount(user.id, 1);
+      // Refresh the feed so the new post is visible immediately
+      // when we land on the Home tab.
+      await usePostsStore.getState().loadPosts();
+      // getParent() → Tab.Navigator. One level, not two.
+      navigation.getParent()?.navigate('Home');
     } catch (err) {
       console.error('Error sharing post:', err);
     } finally {
