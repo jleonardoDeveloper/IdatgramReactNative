@@ -2,7 +2,8 @@
  * Pantalla de Perfil
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useState, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   FlatList,
@@ -29,9 +30,14 @@ const ProfileScreen = ({ navigation }: any) => {
   const [activeTab, setActiveTab] = useState<'grid' | 'saved'>('grid');
   const { user, logout } = useAuthStore();
 
-  useEffect(() => {
-    if (user) loadUserPosts();
-  }, [user]);
+  // useFocusEffect runs every time this tab becomes visible,
+  // not just on the first mount — so new posts appear immediately
+  // after returning from the camera flow.
+  useFocusEffect(
+    useCallback(() => {
+      if (user) loadUserPosts();
+    }, [user])
+  );
 
   const loadUserPosts = async () => {
     if (!user) return;

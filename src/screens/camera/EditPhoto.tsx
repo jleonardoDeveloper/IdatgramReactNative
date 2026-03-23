@@ -39,6 +39,9 @@ const EditPhotoScreen = ({ route, navigation }: any) => {
       await createPost(post);
       // Increment the user's post counter in the database.
       await updateUserPostsCount(user.id, 1);
+      // Also update the in-memory user object so the Profile tab
+      // shows the correct post count without a full reload.
+      useAuthStore.getState().setUser({ ...user, postsCount: user.postsCount + 1 });
       // Refresh the feed so the new post is visible immediately
       // when we land on the Home tab.
       await usePostsStore.getState().loadPosts();

@@ -262,5 +262,5 @@ export async function isCommentLiked(commentId: string, userId: string): Promise
     'SELECT COUNT(*) as count FROM comment_likes WHERE commentId = ? AND userId = ?',
     [commentId, userId]
   );
-  return result?.count === 1 ?? false;
+  return result?.count === 1;
 }

@@ -209,7 +209,7 @@ async function createTables() {
  */
 export async function queryDatabase<T>(
   sql: string,
-  params?: (string | number | boolean)[]
+  params?: (string | number | boolean | null | undefined)[]
 ): Promise<T[]> {
   const database = getDatabase();
   try {
@@ -226,7 +226,7 @@ export async function queryDatabase<T>(
  */
 export async function queryDatabaseOne<T>(
   sql: string,
-  params?: (string | number | boolean)[]
+  params?: (string | number | boolean | null | undefined)[]
 ): Promise<T | null> {
   const database = getDatabase();
   try {
@@ -243,7 +243,7 @@ export async function queryDatabaseOne<T>(
  */
 export async function executeSql(
   sql: string,
-  params?: (string | number | boolean)[]
+  params?: (string | number | boolean | null | undefined)[]
 ) {
   const database = getDatabase();
   try {
