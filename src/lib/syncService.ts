@@ -7,6 +7,7 @@
 import { supabase, isSupabaseConfigured } from './supabase';
 import { executeSql } from '../database/sqlite';
 import { User, Post, Story, Notification } from '../types';
+import { useAuthStore } from '../store/authStore';
 
 // ── Mappers: Supabase snake_case → app camelCase ──────────────
 
@@ -143,6 +144,11 @@ export async function hydrateUser(userId: string): Promise<User | null> {
   if (error || !data) return null;
   const user = mapProfile(data);
   await upsertUser(user);
+  // Keep in-memory auth store in sync so the UI reflects the latest counts
+  const currentUser = useAuthStore.getState().user;
+  if (currentUser && currentUser.id === user.id) {
+    useAuthStore.getState().setUser(user);
+  }
   return user;
 }
 

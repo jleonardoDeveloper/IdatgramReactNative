@@ -135,6 +135,14 @@ create table if not exists public.notifications (
   created_at   timestamptz not null default now()
 );
 
+-- ── Helper RPCs ───────────────────────────────────────────────
+create or replace function public.increment_posts_count(p_user_id uuid)
+returns void language sql security definer as $$
+  update public.profiles
+  set posts_count = posts_count + 1
+  where id = p_user_id;
+$$;
+
 -- ── Storage buckets ───────────────────────────────────────────
 insert into storage.buckets (id, name, public)
 values ('posts', 'posts', true)

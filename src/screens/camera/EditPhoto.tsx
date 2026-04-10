@@ -66,7 +66,12 @@ const EditPhotoScreen = ({ route, navigation }: any) => {
           likes_count: 0,
           comments_count: 0,
           location: post.location,
-        }).then(({ error }) => { if (error) console.error('Remote post sync failed:', error.message); });
+        }).then(({ error }) => {
+          if (error) { console.error('Remote post sync failed:', error.message); return; }
+          // Increment posts_count on profile so hydration doesn't overwrite local count
+          supabase.rpc('increment_posts_count', { p_user_id: user.id })
+            .then(({ error: rpcErr }) => { if (rpcErr) console.error('Remote posts_count update failed:', rpcErr.message); });
+        });
       }
 
       await usePostsStore.getState().loadPosts();

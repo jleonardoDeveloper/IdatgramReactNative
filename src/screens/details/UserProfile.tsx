@@ -6,11 +6,12 @@ import React, { useEffect, useState } from 'react';
 import { View, FlatList, TouchableOpacity, Image, RefreshControl, Text, Dimensions, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { getUserProfile } from '../../database/userRepository';
+import { getUserProfile, followUser, unfollowUser } from '../../database/userRepository';
 import { getUserPosts } from '../../database/postRepository';
 import type { PostWithUser } from '../../types';
 import { useAuthStore } from '../../store/authStore';
 import { Avatar, LoadingSpinner, EmptyState } from '../../components/UI';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
 const { width } = Dimensions.get('window');
 const CELL = (width - 2) / 3;
@@ -20,11 +21,56 @@ const UserProfileScreen = ({ route, navigation }: any) => {
   const [userProfile, setUserProfile] = useState<any>(null);
   const [userPosts, setUserPosts] = useState<PostWithUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isTogglingFollow, setIsTogglingFollow] = useState(false);
   const currentUser = useAuthStore((state) => state.user);
 
   useEffect(() => {
     if (currentUser) loadUserProfile();
   }, [userId]);
+
+  const handleFollowToggle = async () => {
+    if (!currentUser || !userProfile || isTogglingFollow) return;
+    setIsTogglingFollow(true);
+
+    const wasFollowing = userProfile.isFollowing;
+
+    // Optimistic update
+    setUserProfile((prev: any) => ({
+      ...prev,
+      isFollowing: !wasFollowing,
+      followersCount: wasFollowing ? prev.followersCount - 1 : prev.followersCount + 1,
+    }));
+
+    try {
+      if (wasFollowing) {
+        await unfollowUser(currentUser.id, userId);
+        if (isSupabaseConfigured()) {
+          supabase.from('user_follows')
+            .delete()
+            .eq('follower_id', currentUser.id)
+            .eq('following_id', userId)
+            .then(({ error }) => { if (error) console.error('Remote unfollow failed:', error.message); });
+        }
+      } else {
+        await followUser(currentUser.id, userId);
+        if (isSupabaseConfigured()) {
+          supabase.from('user_follows')
+            .insert({ follower_id: currentUser.id, following_id: userId })
+            .then(({ error }) => { if (error) console.error('Remote follow failed:', error.message); });
+        }
+      }
+    } catch (err) {
+      // Revert optimistic update on failure
+      console.error('Error toggling follow:', err);
+      setUserProfile((prev: any) => ({
+        ...prev,
+        isFollowing: wasFollowing,
+        followersCount: wasFollowing ? prev.followersCount + 1 : prev.followersCount - 1,
+      }));
+    } finally {
+      setIsTogglingFollow(false);
+    }
+  };
 
   const loadUserProfile = async () => {
     if (!currentUser) return;
@@ -81,7 +127,11 @@ const UserProfileScreen = ({ route, navigation }: any) => {
 
       {/* Action buttons */}
       <View style={styles.actionButtons}>
-        <TouchableOpacity style={userProfile.isFollowing ? styles.btnSecondary : styles.btnPrimary}>
+        <TouchableOpacity
+          style={[userProfile.isFollowing ? styles.btnSecondary : styles.btnPrimary, isTogglingFollow && styles.btnDisabled]}
+          onPress={handleFollowToggle}
+          disabled={isTogglingFollow}
+        >
           <Text style={userProfile.isFollowing ? styles.btnSecondaryText : styles.btnPrimaryText}>
             {userProfile.isFollowing ? 'Siguiendo' : 'Seguir'}
           </Text>
@@ -193,6 +243,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   btnSecondaryText: { color: '#000', fontWeight: '600', fontSize: 14 },
+  btnDisabled: { opacity: 0.6 },
   tabBar: {
     flexDirection: 'row',
     borderTopWidth: 0.5,

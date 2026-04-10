@@ -10,6 +10,8 @@ import * as ImagePicker from 'expo-image-picker';
 import { useAuthStore } from '../../store/authStore';
 import { updateUser } from '../../database/userRepository';
 import { Avatar, LoadingSpinner } from '../../components/UI';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { uploadImage } from '../../utils/uploadImage';
 
 const EditProfileScreen = ({ navigation }: any) => {
   const { user, setUser } = useAuthStore();
@@ -20,6 +22,8 @@ const EditProfileScreen = ({ navigation }: any) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const handlePickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') return;
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ImagePicker.MediaTypeOptions.Images,
       aspect: [1, 1],
@@ -32,8 +36,30 @@ const EditProfileScreen = ({ navigation }: any) => {
     if (!user) return;
     setIsLoading(true);
     try {
-      await updateUser(user.id, { displayName, bio, website, profileImageUrl: profileImage });
-      setUser({ ...user, displayName, bio, website, profileImageUrl: profileImage });
+      let avatarUrl = profileImage;
+
+      // If the image changed and it's a local URI, upload to Supabase Storage
+      if (profileImage !== user.profileImageUrl && profileImage.startsWith('file')) {
+        const ext = profileImage.split('.').pop() ?? 'jpg';
+        const path = `avatars/${user.id}.${ext}`;
+        avatarUrl = await uploadImage(profileImage, 'avatars', path);
+      }
+
+      await updateUser(user.id, { displayName, bio, website, profileImageUrl: avatarUrl });
+      setUser({ ...user, displayName, bio, website, profileImageUrl: avatarUrl });
+
+      // Sync to Supabase so hydrateUser doesn't overwrite on next launch
+      if (isSupabaseConfigured()) {
+        supabase.from('profiles').update({
+          display_name: displayName,
+          bio,
+          website,
+          profile_image_url: avatarUrl,
+          updated_at: new Date().toISOString(),
+        }).eq('id', user.id)
+          .then(({ error }) => { if (error) console.error('Remote profile update failed:', error.message); });
+      }
+
       navigation.goBack();
     } catch (err) {
       console.error('Error saving profile:', err);

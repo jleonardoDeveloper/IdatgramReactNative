@@ -82,7 +82,10 @@ const SearchStackNavigator = () => {
       }}
     >
       <Stack.Screen name="SearchFeed" component={SearchScreen} />
+      <Stack.Screen name={DetailStack.PostDetail} component={PostDetailScreen} />
       <Stack.Screen name={DetailStack.UserProfile} component={UserProfileScreen} />
+      <Stack.Screen name={DetailStack.Likes} component={LikesScreen} />
+      <Stack.Screen name={DetailStack.Comments} component={CommentsScreen} />
       <Stack.Screen name={DetailStack.Followers} component={FollowersScreen} />
       <Stack.Screen name={DetailStack.Following} component={FollowingScreen} />
     </Stack.Navigator>
@@ -129,7 +132,10 @@ const ProfileStackNavigator = () => {
       }}
     >
       <Stack.Screen name="ProfileFeed" component={ProfileScreen} />
+      <Stack.Screen name={DetailStack.PostDetail} component={PostDetailScreen} />
       <Stack.Screen name={DetailStack.UserProfile} component={UserProfileScreen} />
+      <Stack.Screen name={DetailStack.Likes} component={LikesScreen} />
+      <Stack.Screen name={DetailStack.Comments} component={CommentsScreen} />
       <Stack.Screen name={DetailStack.Followers} component={FollowersScreen} />
       <Stack.Screen name={DetailStack.Following} component={FollowingScreen} />
       <Stack.Screen name={DetailStack.SavedPosts} component={SavedPostsScreen} />

@@ -2,7 +2,7 @@
  * Componentes de UI Reutilizables - Instagram style
  */
 
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Text,
   View,
@@ -11,6 +11,7 @@ import {
   ActivityIndicator,
   StyleSheet,
   Dimensions,
+  Animated,
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -96,7 +97,10 @@ export const Button = ({
 /**
  * Card de post (estilo Instagram)
  */
-export const PostCard = ({ post, onPress, onLike, onComment, onShare, onMore }: any) => (
+export const PostCard = ({ post, onPress, onLike, onComment, onShare, onMore }: any) => {
+  const [imageLoading, setImageLoading] = useState(true);
+
+  return (
   <View style={styles.postCard}>
     {/* Header */}
     <View style={styles.postHeader}>
@@ -114,7 +118,15 @@ export const PostCard = ({ post, onPress, onLike, onComment, onShare, onMore }: 
 
     {/* Image */}
     <TouchableOpacity onPress={onPress} activeOpacity={0.95}>
-      <Image source={{ uri: post.imageUrl }} style={styles.postImage} resizeMode="cover" />
+      <View style={styles.postImageContainer}>
+        {imageLoading && <View style={styles.imagePlaceholder} />}
+        <Image
+          source={{ uri: post.imageUrl }}
+          style={styles.postImage}
+          resizeMode="cover"
+          onLoadEnd={() => setImageLoading(false)}
+        />
+      </View>
     </TouchableOpacity>
 
     {/* Actions */}
@@ -153,7 +165,8 @@ export const PostCard = ({ post, onPress, onLike, onComment, onShare, onMore }: 
       )}
     </View>
   </View>
-);
+  );
+};
 
 /**
  * Loading spinner
@@ -184,6 +197,8 @@ const styles = StyleSheet.create({
   button: { borderRadius: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center' },
   buttonText: { fontSize: 14, fontWeight: '600' },
   postCard: { backgroundColor: '#fff', borderBottomWidth: 0.5, borderBottomColor: '#dbdbdb' },
+  postImageContainer: { width: SCREEN_WIDTH, height: SCREEN_WIDTH, backgroundColor: '#efefef' },
+  imagePlaceholder: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#e0e0e0' },
   postHeader: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingVertical: 10 },
   postHeaderLeft: { flexDirection: 'row', alignItems: 'center', flex: 1 },
   postHeaderText: { marginLeft: 10 },
