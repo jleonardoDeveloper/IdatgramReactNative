@@ -5,8 +5,9 @@
 
 import { create } from 'zustand';
 import { PostWithUser, PostsState } from '../types';
-import { getFeedPosts, likePost, unlikePost, savePost, unsavePost } from '../database/postRepository';
+import { getFeedPosts, likePost, unlikePost, savePost, unsavePost, deletePost as deletePostLocal } from '../database/postRepository';
 import { useAuthStore } from './authStore';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface PostsStore extends PostsState {
   loadPosts: (refresh?: boolean) => Promise<void>;
@@ -81,9 +82,18 @@ export const usePostsStore = create<PostsStore>((set, get) => ({
         if (p.id !== postId) return p;
         if (post.isLiked) {
           unlikePost(postId, user.id);
+          if (isSupabaseConfigured()) {
+            supabase.from('post_likes').delete()
+              .eq('post_id', postId).eq('user_id', user.id)
+              .then(({ error }) => { if (error) console.error('Remote unlike failed:', error.message); });
+          }
           return { ...p, isLiked: false, likesCount: Math.max(0, p.likesCount - 1) };
         } else {
           likePost(postId, user.id);
+          if (isSupabaseConfigured()) {
+            supabase.from('post_likes').insert({ post_id: postId, user_id: user.id })
+              .then(({ error }) => { if (error) console.error('Remote like failed:', error.message); });
+          }
           return { ...p, isLiked: true, likesCount: p.likesCount + 1 };
         }
       });
@@ -103,11 +113,20 @@ export const usePostsStore = create<PostsStore>((set, get) => ({
     try {
       if (post.isSaved) {
         await unsavePost(postId, user.id);
+        if (isSupabaseConfigured()) {
+          supabase.from('saved_posts').delete()
+            .eq('post_id', postId).eq('user_id', user.id)
+            .then(({ error }) => { if (error) console.error('Remote unsave failed:', error.message); });
+        }
       } else {
         await savePost(postId, user.id);
+        if (isSupabaseConfigured()) {
+          supabase.from('saved_posts').insert({ post_id: postId, user_id: user.id })
+            .then(({ error }) => { if (error) console.error('Remote save failed:', error.message); });
+        }
       }
 
-      const newPosts = get().posts.map(p => 
+      const newPosts = get().posts.map(p =>
         p.id === postId ? { ...p, isSaved: !p.isSaved } : p
       );
       set({ posts: newPosts });
@@ -117,6 +136,11 @@ export const usePostsStore = create<PostsStore>((set, get) => ({
   },
 
   deletePost: async (postId: string) => {
+    await deletePostLocal(postId).catch(console.error);
+    if (isSupabaseConfigured()) {
+      supabase.from('posts').delete().eq('id', postId)
+        .then(({ error }) => { if (error) console.error('Remote delete failed:', error.message); });
+    }
     const newPosts = get().posts.filter(p => p.id !== postId);
     set({ posts: newPosts });
   },

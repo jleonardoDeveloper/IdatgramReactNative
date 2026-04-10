@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { UserStories, StoriesState, Story } from '../types';
 import { getActiveStoriesForFeed, recordStoryView, cleanExpiredStories } from '../database/storyRepository';
 import { useAuthStore } from './authStore';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface StoriesStore extends StoriesState {
   loadStories: () => Promise<void>;
@@ -45,6 +46,10 @@ export const useStoriesStore = create<StoriesStore>((set, get) => ({
 
     try {
       await recordStoryView(storyId, user.id);
+      if (isSupabaseConfigured()) {
+        supabase.from('story_views').insert({ story_id: storyId, viewer_id: user.id })
+          .then(({ error }) => { if (error) console.error('Remote story view failed:', error.message); });
+      }
     } catch (error) {
       console.error('Error recording story view:', error);
     }

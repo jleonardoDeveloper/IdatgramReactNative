@@ -6,13 +6,15 @@
 import { create } from 'zustand';
 import { User, AuthState } from '../types';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
 interface AuthStore extends AuthState {
   setUser: (user: User | null) => void;
   setToken: (token: string | null) => void;
   setLoading: (loading: boolean) => void;
   setError: (error: string | null) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
+  refreshSession: () => Promise<void>;
   loadFromStorage: () => Promise<void>;
   saveToStorage: () => Promise<void>;
 }
@@ -28,10 +30,22 @@ export const useAuthStore = create<AuthStore>((set, get) => ({
   setLoading: (isLoading) => set({ isLoading }),
   setError: (error) => set({ error }),
 
-  logout: () => {
+  logout: async () => {
+    if (isSupabaseConfigured()) {
+      await supabase.auth.signOut().catch(console.error);
+    }
     set({ user: null, token: null, error: null });
-    AsyncStorage.removeItem('@idatgram_token');
-    AsyncStorage.removeItem('@idatgram_user');
+    await AsyncStorage.removeItem('@idatgram_token');
+    await AsyncStorage.removeItem('@idatgram_user');
+  },
+
+  refreshSession: async () => {
+    if (!isSupabaseConfigured()) return;
+    const { data, error } = await supabase.auth.refreshSession();
+    if (!error && data.session) {
+      set({ token: data.session.access_token });
+      await AsyncStorage.setItem('@idatgram_token', data.session.access_token);
+    }
   },
 
   loadFromStorage: async () => {

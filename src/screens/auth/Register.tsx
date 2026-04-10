@@ -18,8 +18,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuthStore } from '../../store/authStore';
 import { LoadingSpinner } from '../../components/UI';
-import { createUser } from '../../database/userRepository';
+import { createUser, getUserById } from '../../database/userRepository';
 import { User } from '../../types';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
 const RegisterScreen = ({ navigation }: any) => {
   const [displayName, setDisplayName] = useState('');
@@ -47,28 +48,86 @@ const RegisterScreen = ({ navigation }: any) => {
     setIsLoading(true);
     setError('');
     try {
-      const newUser: User = {
-        id: String(Date.now()),
-        username,
-        email,
-        displayName,
-        bio: '',
-        profileImageUrl: '',
-        followersCount: 0,
-        followingCount: 0,
-        postsCount: 0,
-        isVerified: false,
-        isPrivate: false,
-        website: '',
-        createdAt: Date.now(),
-        updatedAt: Date.now(),
-      };
-      await createUser(newUser);
-      setUser(newUser);
-      setToken('demo-token-' + newUser.id);
-      await useAuthStore.getState().saveToStorage();
-    } catch (err) {
-      setError('Error al crear cuenta. El email o usuario ya existe.');
+      const now = Date.now();
+
+      if (isSupabaseConfigured()) {
+        // ── Real Supabase registration ──
+        const { data, error: authError } = await supabase.auth.signUp({
+          email,
+          password,
+          options: { data: { username, display_name: displayName } },
+        });
+        if (authError) throw authError;
+
+        const userId = data.user?.id;
+        if (!userId) throw new Error('No se pudo crear la cuenta');
+
+        // Upsert profile with full data (the trigger may have created a partial row)
+        await supabase.from('profiles').upsert({
+          id: userId,
+          username,
+          email,
+          display_name: displayName,
+          bio: '',
+          profile_image_url: '',
+          followers_count: 0,
+          following_count: 0,
+          posts_count: 0,
+          is_verified: false,
+          is_private: false,
+          website: '',
+          updated_at: new Date().toISOString(),
+        });
+
+        const newUser: User = {
+          id: userId,
+          username,
+          email,
+          displayName,
+          bio: '',
+          profileImageUrl: '',
+          followersCount: 0,
+          followingCount: 0,
+          postsCount: 0,
+          isVerified: false,
+          isPrivate: false,
+          website: '',
+          createdAt: now,
+          updatedAt: now,
+        };
+
+        // Hydrate local SQLite
+        const existing = await getUserById(userId).catch(() => null);
+        if (!existing) await createUser(newUser);
+
+        setUser(newUser);
+        setToken(data.session?.access_token ?? 'pending-confirmation-' + userId);
+        await useAuthStore.getState().saveToStorage();
+      } else {
+        // ── Local-only fallback ──
+        const newUser: User = {
+          id: String(Date.now()),
+          username,
+          email,
+          displayName,
+          bio: '',
+          profileImageUrl: '',
+          followersCount: 0,
+          followingCount: 0,
+          postsCount: 0,
+          isVerified: false,
+          isPrivate: false,
+          website: '',
+          createdAt: now,
+          updatedAt: now,
+        };
+        await createUser(newUser);
+        setUser(newUser);
+        setToken('demo-token-' + newUser.id);
+        await useAuthStore.getState().saveToStorage();
+      }
+    } catch (err: any) {
+      setError(err?.message ?? 'Error al crear cuenta. El email o usuario ya existe.');
       console.error(err);
     } finally {
       setIsLoading(false);

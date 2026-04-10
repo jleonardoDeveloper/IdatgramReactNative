@@ -6,6 +6,7 @@ import React, { useState, useRef } from 'react';
 import { View, TouchableOpacity, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CameraView, useCameraPermissions } from 'expo-camera';
+import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingSpinner } from '../../components/UI';
 
@@ -22,8 +23,25 @@ const CameraScreen = ({ navigation }: any) => {
 
   const takePicture = async () => {
     if (cameraRef.current) {
-      const photo = await cameraRef.current.takePictureAsync();
+      // skipProcessing: false ensures Android emulator doesn't return a black frame
+      const photo = await cameraRef.current.takePictureAsync({
+        quality: 0.8,
+        skipProcessing: false,
+      });
       navigation.navigate('EditPhoto', { imageUri: photo.uri });
+    }
+  };
+
+  const openGallery = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') return;
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.8,
+      allowsEditing: false,
+    });
+    if (!result.canceled && result.assets[0]) {
+      navigation.navigate('EditPhoto', { imageUri: result.assets[0].uri });
     }
   };
 
@@ -55,7 +73,7 @@ const CameraScreen = ({ navigation }: any) => {
 
         {/* Bottom Controls */}
         <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', paddingBottom: 40, gap: 32 }}>
-          <TouchableOpacity onPress={() => navigation.goBack()} style={{ padding: 8 }}>
+          <TouchableOpacity onPress={openGallery} style={{ padding: 8 }}>
             <Ionicons name="image-outline" size={28} color="white" />
           </TouchableOpacity>
 

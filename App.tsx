@@ -1,9 +1,12 @@
 import React, { useEffect } from 'react';
+import { AppState } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { RootNavigator } from './src/navigation';
 import { initDatabase } from './src/database/sqlite';
 import { getUserByEmail, createUser } from './src/database/userRepository';
 import { useAuthStore } from './src/store/authStore';
+import { supabase, isSupabaseConfigured } from './src/lib/supabase';
+import { hydrateAll } from './src/lib/syncService';
 import './global.css';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
@@ -42,8 +45,43 @@ export default function App() {
       console.log('✅ Database initialized');
       await seedDemoUser();
       await useAuthStore.getState().loadFromStorage();
+
+      // Initial hydration after login is restored from storage
+      const user = useAuthStore.getState().user;
+      if (user) {
+        hydrateAll(user.id).catch(console.error);
+      }
     }
     init().catch(err => console.error('❌ Database init error:', err));
+  }, []);
+
+  // Supabase auth state listener: handle token refresh and sign-out
+  useEffect(() => {
+    if (!isSupabaseConfigured()) return;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        if (event === 'SIGNED_OUT') {
+          useAuthStore.getState().logout();
+        } else if (event === 'TOKEN_REFRESHED' && session) {
+          useAuthStore.getState().setToken(session.access_token);
+          await useAuthStore.getState().saveToStorage();
+        }
+      }
+    );
+    return () => subscription.unsubscribe();
+  }, []);
+
+  // Hydrate SQLite from Supabase whenever the app comes to the foreground
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        const user = useAuthStore.getState().user;
+        if (user) {
+          hydrateAll(user.id).catch(console.error);
+        }
+      }
+    });
+    return () => subscription.remove();
   }, []);
 
   return (

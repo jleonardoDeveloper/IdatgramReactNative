@@ -11,8 +11,16 @@ import { updateUserPostsCount } from '../../database/userRepository';
 import { useAuthStore } from '../../store/authStore';
 import { usePostsStore } from '../../store/postsStore';
 import { LoadingSpinner } from '../../components/UI';
+import { uploadImage } from '../../utils/uploadImage';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 
 const { width } = Dimensions.get('window');
+
+const generateId = () =>
+  'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    return (c === 'x' ? r : (r & 0x3) | 0x8).toString(16);
+  });
 
 const EditPhotoScreen = ({ route, navigation }: any) => {
   const { imageUri } = route.params;
@@ -25,27 +33,47 @@ const EditPhotoScreen = ({ route, navigation }: any) => {
     if (!user) return;
     setIsLoading(true);
     try {
+      const postId = generateId();
+
+      // Upload image to Supabase Storage (or use local URI as fallback)
+      const imagePath = `${user.id}/${postId}.jpg`;
+      const imageUrl = await uploadImage(imageUri, 'posts', imagePath);
+
       const post = {
-        id: String(Date.now()),
+        id: postId,
         userId: user.id,
         caption,
-        imageUrl: imageUri,
+        imageUrl,
         likesCount: 0,
         commentsCount: 0,
         location,
         createdAt: Date.now(),
         updatedAt: Date.now(),
       };
+
+      // Write to local SQLite first (instant)
       await createPost(post);
-      // Increment the user's post counter in the database.
       await updateUserPostsCount(user.id, 1);
-      // Also update the in-memory user object so the Profile tab
-      // shows the correct post count without a full reload.
       useAuthStore.getState().setUser({ ...user, postsCount: user.postsCount + 1 });
-      // Refresh the feed so the new post is visible immediately
-      // when we land on the Home tab.
+
+      // Sync to Supabase in the background
+      if (isSupabaseConfigured()) {
+        supabase.from('posts').insert({
+          id: post.id,
+          user_id: post.userId,
+          caption: post.caption,
+          image_url: post.imageUrl,
+          likes_count: 0,
+          comments_count: 0,
+          location: post.location,
+        }).then(({ error }) => { if (error) console.error('Remote post sync failed:', error.message); });
+      }
+
       await usePostsStore.getState().loadPosts();
-      // getParent() → Tab.Navigator. One level, not two.
+
+      // Reset the Crear stack to its root so next time it starts fresh
+      navigation.reset({ index: 0, routes: [{ name: 'AddFeed' }] });
+      // Then switch to the Home tab
       navigation.getParent()?.navigate('Home');
     } catch (err) {
       console.error('Error sharing post:', err);

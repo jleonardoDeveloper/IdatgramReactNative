@@ -20,10 +20,11 @@ const AddPostScreen = ({ navigation }: any) => {
   };
 
   const handlePickImage = async () => {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') return;
     const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      aspect: [1, 1],
-      quality: 1,
+      mediaTypes: ['images'],
+      quality: 0.8,
     });
     if (!result.canceled) {
       navigation.navigate('EditPhoto', { imageUri: result.assets[0].uri });

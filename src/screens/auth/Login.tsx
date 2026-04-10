@@ -18,10 +18,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuthStore } from '../../store/authStore';
 import { LoadingSpinner } from '../../components/UI';
 import { getUserByEmail } from '../../database/userRepository';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { hydrateUser } from '../../lib/syncService';
 
 const LoginScreen = ({ navigation }: any) => {
-  const [email, setEmail] = useState('test@example.com');
-  const [password, setPassword] = useState('password123');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
   const { setUser, setToken } = useAuthStore();
@@ -34,16 +36,35 @@ const LoginScreen = ({ navigation }: any) => {
     setIsLoading(true);
     setError('');
     try {
-      const user = await getUserByEmail(email);
-      if (user && password === 'password123') {
-        setUser(user);
-        setToken('demo-token-' + user.id);
-        await useAuthStore.getState().saveToStorage();
+      if (isSupabaseConfigured()) {
+        // ── Real Supabase authentication ──
+        const { data, error: authError } = await supabase.auth.signInWithPassword({ email, password });
+        if (authError) throw authError;
+        if (data.session && data.user) {
+          // Pull profile from Supabase and hydrate local SQLite
+          const user = await hydrateUser(data.user.id);
+          if (!user) throw new Error('No se pudo obtener el perfil del usuario');
+          setUser(user);
+          setToken(data.session.access_token);
+          await useAuthStore.getState().saveToStorage();
+        }
       } else {
-        setError('Email o contraseña incorrectos');
+        // ── Local-only fallback (dev mode, Supabase not configured) ──
+        const user = await getUserByEmail(email);
+        if (user && password === 'password123') {
+          setUser(user);
+          setToken('demo-token-' + user.id);
+          await useAuthStore.getState().saveToStorage();
+        } else {
+          setError('Email o contraseña incorrectos');
+        }
       }
-    } catch (err) {
-      setError('Email no registrado');
+    } catch (err: any) {
+      if (err?.message?.toLowerCase().includes('email not confirmed')) {
+        setError('Debes confirmar tu correo electrónico antes de iniciar sesión. Revisa tu bandeja de entrada.');
+      } else {
+        setError(err?.message ?? 'Email o contraseña incorrectos');
+      }
       console.error(err);
     } finally {
       setIsLoading(false);
