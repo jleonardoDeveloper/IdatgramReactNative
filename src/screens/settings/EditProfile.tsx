@@ -22,14 +22,18 @@ const EditProfileScreen = ({ navigation }: any) => {
   const [isLoading, setIsLoading] = useState(false);
 
   const handlePickImage = async () => {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') return;
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ImagePicker.MediaTypeOptions.Images,
-      aspect: [1, 1],
-      quality: 0.8,
-    });
-    if (!result.canceled) setProfileImage(result.assets[0].uri);
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') return;
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        aspect: [1, 1],
+        quality: 0.8,
+      });
+      if (!result.canceled) setProfileImage(result.assets[0].uri);
+    } catch (err) {
+      console.error('Error picking image:', err);
+    }
   };
 
   const handleSave = async () => {

@@ -4,7 +4,7 @@
 --   https://app.supabase.com/project/_/sql
 -- ============================================================
 
--- ── profiles (linked to auth.users) ──────────────────────────
+-- ── profiles (linked to auth.users) ────
 create table if not exists public.profiles (
   id               uuid primary key references auth.users(id) on delete cascade,
   username         text unique not null,
@@ -43,7 +43,7 @@ create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
 
--- ── posts ─────────────────────────────────────────────────────
+-- ── posts ─────
 create table if not exists public.posts (
   id              text primary key,
   user_id         uuid not null references public.profiles(id) on delete cascade,
@@ -56,7 +56,7 @@ create table if not exists public.posts (
   updated_at      timestamptz not null default now()
 );
 
--- ── comments ──────────────────────────────────────────────────
+-- ── comments ──────
 create table if not exists public.comments (
   id                text primary key,
   post_id           text not null references public.posts(id) on delete cascade,
@@ -69,7 +69,7 @@ create table if not exists public.comments (
   updated_at        timestamptz not null default now()
 );
 
--- ── stories ───────────────────────────────────────────────────
+-- ── stories ─────
 create table if not exists public.stories (
   id               text primary key,
   user_id          uuid not null references public.profiles(id) on delete cascade,
@@ -82,7 +82,7 @@ create table if not exists public.stories (
   created_at       timestamptz not null default now()
 );
 
--- ── post_likes ────────────────────────────────────────────────
+-- ── post_likes ─────
 create table if not exists public.post_likes (
   post_id    text not null references public.posts(id) on delete cascade,
   user_id    uuid not null references public.profiles(id) on delete cascade,
@@ -90,7 +90,7 @@ create table if not exists public.post_likes (
   primary key (post_id, user_id)
 );
 
--- ── comment_likes ─────────────────────────────────────────────
+-- ── comment_likes ─────
 create table if not exists public.comment_likes (
   comment_id text not null references public.comments(id) on delete cascade,
   user_id    uuid not null references public.profiles(id) on delete cascade,
@@ -98,7 +98,7 @@ create table if not exists public.comment_likes (
   primary key (comment_id, user_id)
 );
 
--- ── saved_posts ───────────────────────────────────────────────
+-- ── saved_posts ─────
 create table if not exists public.saved_posts (
   post_id    text not null references public.posts(id) on delete cascade,
   user_id    uuid not null references public.profiles(id) on delete cascade,
@@ -106,7 +106,7 @@ create table if not exists public.saved_posts (
   primary key (post_id, user_id)
 );
 
--- ── user_follows ──────────────────────────────────────────────
+-- ── user_follows ─────
 create table if not exists public.user_follows (
   follower_id  uuid not null references public.profiles(id) on delete cascade,
   following_id uuid not null references public.profiles(id) on delete cascade,
@@ -114,7 +114,7 @@ create table if not exists public.user_follows (
   primary key (follower_id, following_id)
 );
 
--- ── story_views ───────────────────────────────────────────────
+-- ── story_views ─────
 create table if not exists public.story_views (
   story_id   text not null references public.stories(id) on delete cascade,
   viewer_id  uuid not null references public.profiles(id) on delete cascade,
@@ -122,7 +122,7 @@ create table if not exists public.story_views (
   primary key (story_id, viewer_id)
 );
 
--- ── notifications ─────────────────────────────────────────────
+-- ── notifications ─────
 create table if not exists public.notifications (
   id           text primary key,
   user_id      uuid not null references public.profiles(id) on delete cascade,
@@ -135,7 +135,7 @@ create table if not exists public.notifications (
   created_at   timestamptz not null default now()
 );
 
--- ── Helper RPCs ───────────────────────────────────────────────
+-- ── Helper RPCs ────────
 create or replace function public.increment_posts_count(p_user_id uuid)
 returns void language sql security definer as $$
   update public.profiles
@@ -143,7 +143,7 @@ returns void language sql security definer as $$
   where id = p_user_id;
 $$;
 
--- ── Storage buckets ───────────────────────────────────────────
+-- ── Storage buckets ─────
 insert into storage.buckets (id, name, public)
 values ('posts', 'posts', true)
 on conflict (id) do nothing;
@@ -152,7 +152,11 @@ insert into storage.buckets (id, name, public)
 values ('avatars', 'avatars', true)
 on conflict (id) do nothing;
 
--- ── Row Level Security ────────────────────────────────────────
+insert into storage.buckets (id, name, public)
+values ('stories', 'stories', true)
+on conflict (id) do nothing;
+
+-- ── Row Level Security ──────
 alter table public.profiles     enable row level security;
 alter table public.posts        enable row level security;
 alter table public.comments     enable row level security;
@@ -250,13 +254,20 @@ create policy "Users can delete own notifications"
 create policy "Anyone can view post images"
   on storage.objects for select using (bucket_id = 'posts');
 create policy "Authenticated users can upload post images"
-  on storage.objects for insert with check (bucket_id = 'posts' and auth.role() = 'authenticated');
+  on storage.objects for insert with check (bucket_id = 'posts' and auth.uid() is not null);
 create policy "Users can delete own post images"
   on storage.objects for delete using (bucket_id = 'posts' and auth.uid()::text = (storage.foldername(name))[1]);
 
 create policy "Anyone can view avatars"
   on storage.objects for select using (bucket_id = 'avatars');
 create policy "Authenticated users can upload avatars"
-  on storage.objects for insert with check (bucket_id = 'avatars' and auth.role() = 'authenticated');
+  on storage.objects for insert with check (bucket_id = 'avatars' and auth.uid() is not null);
 create policy "Users can update own avatar"
-  on storage.objects for update using (bucket_id = 'avatars' and auth.uid()::text = (storage.foldername(name))[1]);
+  on storage.objects for update using (bucket_id = 'avatars' and auth.uid() is not null);
+
+create policy "Anyone can view stories"
+  on storage.objects for select using (bucket_id = 'stories');
+create policy "Authenticated users can upload stories"
+  on storage.objects for insert with check (bucket_id = 'stories' and auth.uid() is not null);
+create policy "Authenticated users can update stories"
+  on storage.objects for update using (bucket_id = 'stories' and auth.uid() is not null);

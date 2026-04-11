@@ -9,7 +9,7 @@ import { executeSql } from '../database/sqlite';
 import { User, Post, Story, Notification } from '../types';
 import { useAuthStore } from '../store/authStore';
 
-// ── Mappers: Supabase snake_case → app camelCase ──────────────
+// ── Mappers: Supabase snake_case → app camelCase ──
 
 function mapProfile(row: any): User {
   return {
@@ -72,7 +72,7 @@ function mapNotification(row: any): Notification {
   };
 }
 
-// ── Upsert helpers (INSERT OR REPLACE INTO SQLite) ────────────
+// ── Upsert helpers (INSERT OR REPLACE INTO SQLite) ──
 
 async function upsertUser(user: User): Promise<void> {
   await executeSql(
@@ -131,8 +131,7 @@ async function upsertNotification(n: Notification): Promise<void> {
   );
 }
 
-// ── Hydration functions ───────────────────────────────────────
-
+// ── Hydration functions ───
 /** Pull the user's own profile from Supabase and upsert into SQLite */
 export async function hydrateUser(userId: string): Promise<User | null> {
   if (!isSupabaseConfigured()) return null;

@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { getPostComments, createComment } from '../../database/commentRepository';
 import type { Comment, CommentWithUser } from '../../types';
 import { useAuthStore } from '../../store/authStore';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { Avatar, LoadingSpinner, EmptyState } from '../../components/UI';
 
 const CommentsScreen = ({ route, navigation }: any) => {
@@ -40,6 +41,21 @@ const CommentsScreen = ({ route, navigation }: any) => {
     setIsPosting(true);
     try {
       await createComment(newComment);
+
+      // Sync to Supabase in the background
+      if (isSupabaseConfigured()) {
+        supabase.from('comments').insert({
+          id: newComment.id,
+          post_id: newComment.postId,
+          user_id: newComment.userId,
+          text: newComment.text,
+          likes_count: 0,
+          replies_count: 0,
+        }).then(({ error }) => {
+          if (error) console.error('Remote comment sync failed:', error.message);
+        });
+      }
+
       setCommentText('');
       // Add the new comment to the top of the list immediately,
       // without waiting for a full reload from the database.

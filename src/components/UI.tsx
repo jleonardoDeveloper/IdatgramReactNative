@@ -53,11 +53,24 @@ export const Header = ({
 export const Avatar = ({ source, size = 'md', onPress }: any) => {
   const sizeValue: Record<string,number> = { sm: 32, md: 44, lg: 56, xl: 86 };
   const px = sizeValue[size] ?? 44;
+  const [isLoading, setIsLoading] = useState(!!source);
 
   const imgStyle = { width: px, height: px, borderRadius: px / 2, backgroundColor: '#dbdbdb' as const };
 
   const content = source ? (
-    <Image source={typeof source === 'string' ? { uri: source } : source} style={imgStyle} />
+    <View style={[imgStyle, { overflow: 'hidden' }]}>
+      <Image
+        source={typeof source === 'string' ? { uri: source } : source}
+        style={imgStyle}
+        onLoadStart={() => setIsLoading(true)}
+        onLoadEnd={() => setIsLoading(false)}
+      />
+      {isLoading && (
+        <View style={[StyleSheet.absoluteFillObject, styles.avatarPlaceholder]}>
+          <ActivityIndicator size="small" color="#bbb" />
+        </View>
+      )}
+    </View>
   ) : (
     <View style={[imgStyle, styles.avatarPlaceholder]}>
       <Ionicons name="person" size={Math.round(px * 0.55)} color="#999" />

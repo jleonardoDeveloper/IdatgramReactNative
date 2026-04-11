@@ -4,6 +4,7 @@
 
 import axios, { AxiosInstance } from 'axios';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAuthStore } from '../store/authStore';
 
 const API_BASE_URL = process.env.API_URL || 'https://api.idatgram.com';
 
@@ -38,10 +39,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
     if (error.response?.status === 401) {
-      // Token expirado - limpiar y redirigir a login
-      await AsyncStorage.removeItem('@idatgram_token');
-      await AsyncStorage.removeItem('@idatgram_user');
-      // TODO: Redirigir a login
+      // Token expirado - limpiar sesión y forzar logout
+      await useAuthStore.getState().logout();
     }
     return Promise.reject(error);
   }
