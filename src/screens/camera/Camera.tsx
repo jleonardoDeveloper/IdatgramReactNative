@@ -3,9 +3,9 @@
  */
 
 import React, { useState, useRef } from 'react';
-import { View, TouchableOpacity, Text } from 'react-native';
+import { View, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { CameraView, useCameraPermissions } from 'expo-camera';
+import { CameraView, useCameraPermissions, CameraView as CameraViewType } from 'expo-camera';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { LoadingSpinner } from '../../components/UI';
@@ -13,7 +13,7 @@ import { LoadingSpinner } from '../../components/UI';
 const CameraScreen = ({ navigation }: any) => {
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraType, setCameraType] = useState<'front' | 'back'>('back');
-  const cameraRef = useRef<any>(null);
+  const cameraRef = useRef<CameraViewType>(null);
 
   React.useEffect(() => {
     if (permission?.status !== 'granted') {
@@ -22,14 +22,9 @@ const CameraScreen = ({ navigation }: any) => {
   }, []);
 
   const takePicture = async () => {
-    if (cameraRef.current) {
-      // skipProcessing: false ensures Android emulator doesn't return a black frame
-      const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.8,
-        skipProcessing: false,
-      });
-      navigation.navigate('EditPhoto', { imageUri: photo.uri });
-    }
+    if (!cameraRef.current) return;
+    const photo = await cameraRef.current.takePictureAsync({ quality: 0.8 });
+    navigation.navigate('EditPhoto', { imageUri: photo.uri });
   };
 
   const openGallery = async () => {

@@ -163,7 +163,7 @@ export const PostCard = ({ post, onPress, onLike, onComment, onShare, onMore }: 
     {/* Info */}
     <View style={styles.postInfo}>
       {post.likesCount > 0 && (
-        <Text style={styles.postLikes}>{post.likesCount} {post.likesCount === 1 ? 'Me gusta' : 'Me gustas'}</Text>
+        <Text style={styles.postLikes}>{post.likesCount} Me gusta</Text>
       )}
       {post.caption ? (
         <Text style={styles.postCaption}>

@@ -2,30 +2,172 @@
  * Pantalla de Detalle de Post
  */
 
-import React, { useEffect, useState } from 'react';
-import { View, ScrollView, Image, TouchableOpacity, Text, Dimensions, StyleSheet } from 'react-native';
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  View, ScrollView, Image, TouchableOpacity, Text, Dimensions,
+  StyleSheet, Alert, Modal, TextInput, KeyboardAvoidingView, Platform,
+} from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { useNavigation } from '@react-navigation/native';
-import { getPostWithUser } from '../../database/postRepository';
+import { getPostWithUser, updatePost, likePost, unlikePost, savePost, unsavePost } from '../../database/postRepository';
 import { getPostComments } from '../../database/commentRepository';
 import type { CommentWithUser } from '../../types';
 import { useAuthStore } from '../../store/authStore';
+import { usePostsStore } from '../../store/postsStore';
+import { supabase, isSupabaseConfigured } from '../../lib/supabase';
 import { Avatar, LoadingSpinner, EmptyState } from '../../components/UI';
+import LocationSearchModal from '../../components/LocationSearchModal';
 
 const { width } = Dimensions.get('window');
 
 const PostDetailScreen = ({ route }: any) => {
-  const { postId } = route.params;
+  const { postId, openEdit } = route.params;
   const [post, setPost] = useState<any>(null);
   const [comments, setComments] = useState<CommentWithUser[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isEditVisible, setIsEditVisible] = useState(false);
+  const [editCaption, setEditCaption] = useState('');
+  const [editLocation, setEditLocation] = useState('');
+  const [isLocationModalVisible, setIsLocationModalVisible] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const openEditHandledRef = useRef(false);
   const navigation = useNavigation<any>();
   const user = useAuthStore((state) => state.user);
+  const { deletePost, updatePost: updatePostInStore } = usePostsStore();
+
+  const handleToggleLike = async () => {
+    if (!user || !post) return;
+    const nowLiked = !post.isLiked;
+    const updatedPost = {
+      ...post,
+      isLiked: nowLiked,
+      likesCount: Math.max(0, post.likesCount + (nowLiked ? 1 : -1)),
+    };
+    setPost(updatedPost);
+    updatePostInStore(post.id, updatedPost);
+    try {
+      if (nowLiked) {
+        await likePost(post.id, user.id);
+        if (isSupabaseConfigured()) {
+          supabase.from('post_likes').insert({ post_id: post.id, user_id: user.id })
+            .then(({ error }) => { if (error) console.error('Remote like failed:', error.message); });
+        }
+      } else {
+        await unlikePost(post.id, user.id);
+        if (isSupabaseConfigured()) {
+          supabase.from('post_likes').delete().eq('post_id', post.id).eq('user_id', user.id)
+            .then(({ error }) => { if (error) console.error('Remote unlike failed:', error.message); });
+        }
+      }
+    } catch (err) {
+      // revert on failure
+      setPost(post);
+      updatePostInStore(post.id, post);
+      console.error('Error toggling like:', err);
+    }
+  };
+
+  const handleToggleSave = async () => {
+    if (!user || !post) return;
+    const nowSaved = !post.isSaved;
+    const updatedPost = { ...post, isSaved: nowSaved };
+    setPost(updatedPost);
+    updatePostInStore(post.id, updatedPost);
+    try {
+      if (nowSaved) {
+        await savePost(post.id, user.id);
+        if (isSupabaseConfigured()) {
+          supabase.from('saved_posts').insert({ post_id: post.id, user_id: user.id })
+            .then(({ error }) => { if (error) console.error('Remote save failed:', error.message); });
+        }
+      } else {
+        await unsavePost(post.id, user.id);
+        if (isSupabaseConfigured()) {
+          supabase.from('saved_posts').delete().eq('post_id', post.id).eq('user_id', user.id)
+            .then(({ error }) => { if (error) console.error('Remote unsave failed:', error.message); });
+        }
+      }
+    } catch (err) {
+      setPost(post);
+      updatePostInStore(post.id, post);
+      console.error('Error toggling save:', err);
+    }
+  };
 
   useEffect(() => {
     loadPost();
   }, [postId]);
+
+  useEffect(() => {
+    if (openEdit && post && !openEditHandledRef.current) {
+      openEditHandledRef.current = true;
+      setEditCaption(post.caption ?? '');
+      setEditLocation(post.location ?? '');
+      setIsEditVisible(true);
+    }
+  }, [openEdit, post]);
+
+  const handleOptionsPress = () => {
+    if (!post || post.userId !== user?.id) return;
+    Alert.alert('Opciones', undefined, [
+      {
+        text: 'Editar publicación',
+        onPress: () => {
+          setEditCaption(post.caption ?? '');
+          setEditLocation(post.location ?? '');
+          setIsEditVisible(true);
+        },
+      },
+      {
+        text: 'Eliminar publicación',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert(
+            'Eliminar publicación',
+            '¿Estás seguro? Esta acción no se puede deshacer.',
+            [
+              { text: 'Cancelar', style: 'cancel' },
+              {
+                text: 'Eliminar',
+                style: 'destructive',
+                onPress: async () => {
+                  await deletePost(postId);
+                  navigation.goBack();
+                },
+              },
+            ],
+          ),
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!post || isSaving) return;
+    setIsSaving(true);
+    try {
+      const caption = editCaption.trim();
+      const location = editLocation.trim();
+      await updatePost(postId, { caption, location });
+      const updated = { ...post, caption, location };
+      setPost(updated);
+      updatePostInStore(postId, updated);
+      if (isSupabaseConfigured()) {
+        supabase.from('posts').update({
+          caption,
+          location,
+          updated_at: new Date().toISOString(),
+        }).eq('id', postId)
+          .then(({ error }) => { if (error) console.error('Remote post update failed:', error.message); });
+      }
+      setIsEditVisible(false);
+    } catch (err) {
+      console.error('Error saving post edit:', err);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const loadPost = async () => {
     if (!user) return;
@@ -76,7 +218,7 @@ const PostDetailScreen = ({ route }: any) => {
             </TouchableOpacity>
             {post.location ? <Text style={styles.postLocation}>{post.location}</Text> : null}
           </View>
-          <TouchableOpacity>
+          <TouchableOpacity onPress={handleOptionsPress}>
             <Ionicons name="ellipsis-horizontal" size={22} color="#000" />
           </TouchableOpacity>
         </View>
@@ -87,21 +229,21 @@ const PostDetailScreen = ({ route }: any) => {
         {/* Action bar */}
         <View style={styles.actionBar}>
           <View style={styles.actionLeft}>
-            <TouchableOpacity>
+            <TouchableOpacity onPress={handleToggleLike}>
               <Ionicons
                 name={post.isLiked ? 'heart' : 'heart-outline'}
                 size={26}
                 color={post.isLiked ? '#ED4956' : '#000'}
               />
             </TouchableOpacity>
-            <TouchableOpacity style={styles.actionIcon}>
+            <TouchableOpacity style={styles.actionIcon} onPress={() => navigation.navigate('Comments', { postId: post.id })}>
               <Ionicons name="chatbubble-outline" size={24} color="#000" />
             </TouchableOpacity>
             <TouchableOpacity>
               <Ionicons name="paper-plane-outline" size={24} color="#000" />
             </TouchableOpacity>
           </View>
-          <TouchableOpacity>
+          <TouchableOpacity onPress={handleToggleSave}>
             <Ionicons name={post.isSaved ? 'bookmark' : 'bookmark-outline'} size={24} color="#000" />
           </TouchableOpacity>
         </View>
@@ -109,10 +251,12 @@ const PostDetailScreen = ({ route }: any) => {
         {/* Likes + caption */}
         <View style={styles.likesWrap}>
           <TouchableOpacity onPress={() => navigation.navigate('Likes', { postId: post.id })}>
-            <Text style={styles.likesText}>
-              {post.likesCount} Me gusta{post.likesCount !== 1 ? 's' : ''}
-            </Text>
-          </TouchableOpacity>
+              {post.likesCount > 0 && (
+                <Text style={styles.likesText}>
+                  {post.likesCount} Me gusta
+                </Text>
+              )}
+            </TouchableOpacity>
           {post.caption ? (
             <Text style={styles.caption}>
               <Text style={styles.captionUsername}>{post.user.username} </Text>
@@ -141,6 +285,62 @@ const PostDetailScreen = ({ route }: any) => {
           )}
         </View>
       </ScrollView>
+      {/* Edit post modal */}
+      <Modal
+        visible={isEditVisible}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setIsEditVisible(false)}
+      >
+        <KeyboardAvoidingView
+          style={styles.modalContainer}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <View style={styles.modalHeader}>
+            <TouchableOpacity onPress={() => setIsEditVisible(false)} style={styles.headerBtn}>
+              <Text style={styles.modalCancel}>Cancelar</Text>
+            </TouchableOpacity>
+            <Text style={styles.headerTitle}>Editar publicación</Text>
+            <TouchableOpacity onPress={handleSaveEdit} disabled={isSaving} style={styles.headerBtn}>
+              <Text style={[styles.modalSave, isSaving && { opacity: 0.4 }]}>
+                {isSaving ? 'Guardando...' : 'Guardar'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
+          <ScrollView style={styles.modalBody} keyboardShouldPersistTaps="handled">
+            <Text style={styles.modalLabel}>Descripción</Text>
+            <TextInput
+              style={styles.modalInput}
+              value={editCaption}
+              onChangeText={setEditCaption}
+              placeholder="Escribe una descripción..."
+              placeholderTextColor="#8e8e8e"
+              multiline
+              autoFocus
+            />
+            <Text style={styles.modalLabel}>Ubicación</Text>
+            <TouchableOpacity
+              style={styles.locationRow}
+              onPress={() => setIsLocationModalVisible(true)}
+              activeOpacity={0.7}
+            >
+              <Ionicons name="location-outline" size={18} color="#3797EF" style={{ marginRight: 8 }} />
+              <Text style={editLocation ? styles.locationValue : styles.locationPlaceholder} numberOfLines={1}>
+                {editLocation || 'Buscar ubicación...'}
+              </Text>
+              <Ionicons name="chevron-forward" size={16} color="#8e8e8e" style={{ marginLeft: 'auto' }} />
+            </TouchableOpacity>
+
+            <LocationSearchModal
+              visible={isLocationModalVisible}
+              onClose={() => setIsLocationModalVisible(false)}
+              onSelect={(loc) => setEditLocation(loc)}
+              initialValue={editLocation}
+            />
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </Modal>
     </SafeAreaView>
   );
 };
@@ -193,6 +393,31 @@ const styles = StyleSheet.create({
   commentUsername: { fontWeight: '600', color: '#000', fontSize: 13 },
   commentText: { flex: 1, fontSize: 13, color: '#000', lineHeight: 18 },
   noComments: { color: '#8e8e8e', fontSize: 14, textAlign: 'center', paddingVertical: 20 },
+  modalContainer: { flex: 1, backgroundColor: '#fff' },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#dbdbdb',
+  },
+  modalCancel: { fontSize: 15, color: '#000' },
+  modalSave: { fontSize: 15, color: '#3797EF', fontWeight: '600' },
+  modalBody: { padding: 16 },
+  modalLabel: { fontSize: 12, fontWeight: '600', color: '#8e8e8e', textTransform: 'uppercase', marginBottom: 6, marginTop: 14 },
+  modalInput: { fontSize: 15, color: '#000', borderBottomWidth: 0.5, borderBottomColor: '#dbdbdb', paddingVertical: 8, minHeight: 80 },
+  modalInputSingle: { minHeight: 40 },
+  locationRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderBottomWidth: 0.5,
+    borderBottomColor: '#dbdbdb',
+    paddingVertical: 12,
+  },
+  locationValue: { fontSize: 15, color: '#000', flex: 1 },
+  locationPlaceholder: { fontSize: 15, color: '#8e8e8e', flex: 1 },
 });
 
 export default PostDetailScreen;

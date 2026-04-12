@@ -13,6 +13,7 @@ import { usePostsStore } from '../../store/postsStore';
 import { LoadingSpinner } from '../../components/UI';
 import { uploadImage } from '../../utils/uploadImage';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import LocationSearchModal from '../../components/LocationSearchModal';
 
 const { width } = Dimensions.get('window');
 
@@ -26,6 +27,7 @@ const EditPhotoScreen = ({ route, navigation }: any) => {
   const { imageUri } = route.params;
   const [caption, setCaption] = useState('');
   const [location, setLocation] = useState('');
+  const [isLocationModalVisible, setIsLocationModalVisible] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const user = useAuthStore((state) => state.user);
 
@@ -118,13 +120,20 @@ const EditPhotoScreen = ({ route, navigation }: any) => {
         <View style={styles.divider} />
 
         {/* Location row */}
-        <View style={styles.menuRow}>
+        <TouchableOpacity style={styles.menuRow} onPress={() => setIsLocationModalVisible(true)}>
           <Text style={styles.menuLabel}>Añadir ubicación</Text>
           <View style={styles.menuRight}>
-            {location ? <Text style={styles.menuValue}>{location}</Text> : null}
+            {location ? <Text style={styles.menuValue} numberOfLines={1}>{location}</Text> : null}
             <Ionicons name="chevron-forward" size={18} color="#8e8e8e" />
           </View>
-        </View>
+        </TouchableOpacity>
+
+        <LocationSearchModal
+          visible={isLocationModalVisible}
+          onClose={() => setIsLocationModalVisible(false)}
+          onSelect={(loc) => setLocation(loc)}
+          initialValue={location}
+        />
         <View style={styles.divider} />
 
         {/* Tag people */}

@@ -3,10 +3,10 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { View, FlatList, TextInput, TouchableOpacity, Text, StyleSheet } from 'react-native';
+import { View, FlatList, TextInput, TouchableOpacity, Text, StyleSheet, Alert } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
-import { getPostComments, createComment } from '../../database/commentRepository';
+import { getPostComments, createComment, updateComment, deleteComment } from '../../database/commentRepository';
 import type { Comment, CommentWithUser } from '../../types';
 import { useAuthStore } from '../../store/authStore';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
@@ -18,11 +18,72 @@ const CommentsScreen = ({ route, navigation }: any) => {
   const [isLoading, setIsLoading] = useState(true);
   const [commentText, setCommentText] = useState('');
   const [isPosting, setIsPosting] = useState(false);
+  const [editingCommentId, setEditingCommentId] = useState<string | null>(null);
+  const [editingText, setEditingText] = useState('');
   const user = useAuthStore((state) => state.user);
 
   useEffect(() => {
     loadComments();
   }, [postId]);
+
+  const handleLongPressComment = (item: CommentWithUser) => {
+    if (item.userId !== user?.id) return;
+    Alert.alert('Comentario', undefined, [
+      {
+        text: 'Editar',
+        onPress: () => {
+          setEditingCommentId(item.id);
+          setEditingText(item.text);
+        },
+      },
+      {
+        text: 'Eliminar',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert('Eliminar comentario', '¿Eliminar este comentario?', [
+            { text: 'Cancelar', style: 'cancel' },
+            {
+              text: 'Eliminar',
+              style: 'destructive',
+              onPress: async () => {
+                try {
+                  await deleteComment(item.id);
+                  setComments(prev => prev.filter(c => c.id !== item.id));
+                  if (isSupabaseConfigured()) {
+                    supabase.from('comments').delete().eq('id', item.id)
+                      .then(({ error }) => { if (error) console.error('Remote comment delete failed:', error.message); });
+                  }
+                } catch (err) {
+                  console.error('Error deleting comment:', err);
+                }
+              },
+            },
+          ]),
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editingCommentId || !editingText.trim()) return;
+    const trimmed = editingText.trim();
+    try {
+      await updateComment(editingCommentId, { text: trimmed });
+      setComments(prev =>
+        prev.map(c => c.id === editingCommentId ? { ...c, text: trimmed } : c),
+      );
+      if (isSupabaseConfigured()) {
+        supabase.from('comments').update({ text: trimmed, updated_at: new Date().toISOString() })
+          .eq('id', editingCommentId)
+          .then(({ error }) => { if (error) console.error('Remote comment update failed:', error.message); });
+      }
+    } catch (err) {
+      console.error('Error editing comment:', err);
+    } finally {
+      setEditingCommentId(null);
+      setEditingText('');
+    }
+  };
 
   const handlePostComment = async () => {
     if (!commentText.trim() || !user || isPosting) return;
@@ -102,18 +163,27 @@ const CommentsScreen = ({ route, navigation }: any) => {
         <FlatList
           data={comments}
           renderItem={({ item }) => (
-            <View style={styles.commentRow}>
-              <Avatar source={item.user.profileImageUrl} size="md" />
-              <View style={styles.commentContent}>
-                <Text style={styles.commentText}>
-                  <Text style={styles.commentUsername}>{item.user.username} </Text>
-                  {item.text}
-                </Text>
-                <Text style={styles.commentTime}>
-                  {new Date(item.createdAt).toLocaleDateString()}
-                </Text>
+            <TouchableOpacity
+              onLongPress={() => handleLongPressComment(item)}
+              activeOpacity={item.userId === user?.id ? 0.7 : 1}
+              delayLongPress={400}
+            >
+              <View style={styles.commentRow}>
+                <Avatar source={item.user.profileImageUrl} size="md" />
+                <View style={styles.commentContent}>
+                  <Text style={styles.commentText}>
+                    <Text style={styles.commentUsername}>{item.user.username} </Text>
+                    {item.text}
+                  </Text>
+                  <Text style={styles.commentTime}>
+                    {new Date(item.createdAt).toLocaleDateString()}
+                  </Text>
+                </View>
+                {item.userId === user?.id && (
+                  <Ionicons name="ellipsis-horizontal" size={16} color="#8e8e8e" />
+                )}
               </View>
-            </View>
+            </TouchableOpacity>
           )}
           keyExtractor={(item) => item.id}
           ListEmptyComponent={
@@ -126,28 +196,48 @@ const CommentsScreen = ({ route, navigation }: any) => {
         />
       )}
 
-      {/* Comment input */}
-      <View style={styles.inputRow}>
-        <Avatar source={user?.profileImageUrl} size="sm" />
-        <View style={styles.inputWrap}>
-          <TextInput
-            style={styles.input}
-            placeholder="Añade un comentario..."
-            placeholderTextColor="#8e8e8e"
-            value={commentText}
-            onChangeText={setCommentText}
-            multiline
-          />
+      {/* Comment input — or inline edit mode */}
+      {editingCommentId ? (
+        <View style={styles.inputRow}>
+          <View style={styles.inputWrap}>
+            <TextInput
+              style={styles.input}
+              value={editingText}
+              onChangeText={setEditingText}
+              autoFocus
+              multiline
+            />
+          </View>
+          <TouchableOpacity onPress={() => { setEditingCommentId(null); setEditingText(''); }}>
+            <Text style={styles.cancelBtn}>Cancelar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity onPress={handleSaveEdit} disabled={!editingText.trim()}>
+            <Text style={[styles.postBtn, !editingText.trim() && { opacity: 0.4 }]}>Guardar</Text>
+          </TouchableOpacity>
         </View>
-        <TouchableOpacity
-          onPress={handlePostComment}
-          disabled={!commentText.trim() || isPosting}
-        >
-          <Text style={[styles.postBtn, (!commentText.trim() || isPosting) && { opacity: 0.4 }]}>
-            {isPosting ? 'Publicando...' : 'Publicar'}
-          </Text>
-        </TouchableOpacity>
-      </View>
+      ) : (
+        <View style={styles.inputRow}>
+          <Avatar source={user?.profileImageUrl} size="sm" />
+          <View style={styles.inputWrap}>
+            <TextInput
+              style={styles.input}
+              placeholder="Añade un comentario..."
+              placeholderTextColor="#8e8e8e"
+              value={commentText}
+              onChangeText={setCommentText}
+              multiline
+            />
+          </View>
+          <TouchableOpacity
+            onPress={handlePostComment}
+            disabled={!commentText.trim() || isPosting}
+          >
+            <Text style={[styles.postBtn, (!commentText.trim() || isPosting) && { opacity: 0.4 }]}>
+              {isPosting ? 'Publicando...' : 'Publicar'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
     </SafeAreaView>
   );
 };
@@ -197,6 +287,7 @@ const styles = StyleSheet.create({
   },
   input: { fontSize: 14, color: '#000', minHeight: 20, maxHeight: 80 },
   postBtn: { color: '#3797EF', fontWeight: '600', fontSize: 14 },
+  cancelBtn: { color: '#8e8e8e', fontSize: 14 },
 });
 
 export default CommentsScreen;

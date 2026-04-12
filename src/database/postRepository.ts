@@ -30,8 +30,17 @@ export async function getPostWithUser(postId: string, currentUserId: string): Pr
   const isLiked = await isPostLiked(postId, currentUserId);
   const isSaved = await isPostSaved(postId, currentUserId);
 
+  // Always derive the count from post_likes so it can't drift out of sync
+  // with the stored counter (e.g. after a Supabase sync reset it to 0).
+  const likeCountRow = await queryDatabaseOne<{ count: number }>(
+    'SELECT COUNT(*) as count FROM post_likes WHERE postId = ?',
+    [postId]
+  );
+  const likesCount = likeCountRow?.count ?? post.likesCount;
+
   return {
     ...post,
+    likesCount,
     user,
     isLiked,
     isSaved,

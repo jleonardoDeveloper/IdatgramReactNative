@@ -12,18 +12,49 @@ import {
   Text,
   StyleSheet,
   Dimensions,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { usePostsStore } from '../store/postsStore';
 import { useStoriesStore } from '../store/storiesStore';
+import { useAuthStore } from '../store/authStore';
 import { PostCard, LoadingSpinner, EmptyState } from '../components/UI';
 
 const { width: W } = Dimensions.get('window');
 
 const HomeScreen = ({ navigation }: any) => {
-  const { posts, isLoading, loadPosts, loadMorePosts, toggleLike } = usePostsStore();
+  const { posts, isLoading, loadPosts, loadMorePosts, toggleLike, deletePost } = usePostsStore();
   const { stories, loadStories } = useStoriesStore();
+  const user = useAuthStore((state) => state.user);
+
+  const handleMore = (item: any) => {
+    if (item.userId !== user?.id) return;
+    Alert.alert('Opciones', undefined, [
+      {
+        text: 'Editar publicación',
+        onPress: () => navigation.navigate('PostDetail', { postId: item.id, openEdit: true }),
+      },
+      {
+        text: 'Eliminar publicación',
+        style: 'destructive',
+        onPress: () =>
+          Alert.alert(
+            'Eliminar publicación',
+            '¿Estás seguro? Esta acción no se puede deshacer.',
+            [
+              { text: 'Cancelar', style: 'cancel' },
+              {
+                text: 'Eliminar',
+                style: 'destructive',
+                onPress: () => deletePost(item.id),
+              },
+            ],
+          ),
+      },
+      { text: 'Cancelar', style: 'cancel' },
+    ]);
+  };
 
   useEffect(() => {
     usePostsStore.getState().loadPosts();
@@ -89,7 +120,7 @@ const HomeScreen = ({ navigation }: any) => {
             onLike={() => toggleLike(item.id)}
             onComment={() => navigation.navigate('Comments', { postId: item.id })}
             onShare={() => {}}
-            onMore={() => {}}
+            onMore={() => handleMore(item)}
           />
         )}
         keyExtractor={(item) => item.id}

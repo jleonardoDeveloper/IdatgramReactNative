@@ -91,8 +91,10 @@ async function upsertUser(user: User): Promise<void> {
 }
 
 async function upsertPost(post: Post): Promise<void> {
+  // INSERT OR IGNORE only writes the row when it doesn't exist yet,
+  // so local likesCount / commentsCount on existing posts are never overwritten.
   await executeSql(
-    `INSERT OR REPLACE INTO posts
+    `INSERT OR IGNORE INTO posts
       (id, userId, caption, imageUrl, likesCount, commentsCount,
        location, createdAt, updatedAt)
      VALUES (?,?,?,?,?,?,?,?,?)`,
@@ -101,6 +103,13 @@ async function upsertPost(post: Post): Promise<void> {
       post.likesCount, post.commentsCount, post.location,
       post.createdAt, post.updatedAt,
     ]
+  );
+  // For existing posts, update only text/metadata fields — never the counters.
+  await executeSql(
+    `UPDATE posts
+     SET caption = ?, imageUrl = ?, location = ?, updatedAt = ?
+     WHERE id = ?`,
+    [post.caption, post.imageUrl, post.location, post.updatedAt, post.id]
   );
 }
 
